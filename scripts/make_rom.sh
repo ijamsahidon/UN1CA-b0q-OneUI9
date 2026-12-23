@@ -153,14 +153,21 @@ for part in "${DYNAMIC_PARTS[@]}"; do
 done
 
 GENERATE_DYNAMIC_PARTITIONS_OP_LIST "${IMG_OUT}" "${ZIP_STAGE}/dynamic_partitions_op_list" "${BUILT_PARTS[@]}"
+BUILD_SUPER_EMPTY "${ZIP_STAGE}/unsparse_super_empty.img" "${BUILT_PARTS[@]}"
 
-for extra_part in optics prism; do
-    if [[ -d "${WORK_DIR}/${extra_part}" ]]; then
-        BUILD_PARTITION_IMAGE "${extra_part}" "${ZIP_STAGE}/${extra_part}.img"
-    fi
-done
+# Copy kernel images (NEVER flash stock vbmeta.img, and keep stock ext4 optics/prism intact on b0q)
 if [[ -d "${FW_DIR}/${TARGET_TAG}/images" ]]; then
-    cp -f "${FW_DIR}/${TARGET_TAG}/images/"*.img "${ZIP_STAGE}/" 2>/dev/null || true
+    for kimg in boot.img dtbo.img; do
+        if [[ -f "${FW_DIR}/${TARGET_TAG}/images/${kimg}" ]]; then
+            cp -f "${FW_DIR}/${TARGET_TAG}/images/${kimg}" "${ZIP_STAGE}/${kimg}"
+        fi
+    done
+    if [[ -f "${FW_DIR}/${TARGET_TAG}/images/vendor_boot.img" ]]; then
+        PATCH_VENDOR_BOOT_FSTAB \
+            "${FW_DIR}/${TARGET_TAG}/images/vendor_boot.img" \
+            "${ZIP_STAGE}/vendor_boot.img" \
+            "${TARGET_OS_FILE_SYSTEM:-erofs}"
+    fi
 fi
 
 if [[ "${LOW_DISK_MODE:-0}" == "1" ]]; then
@@ -175,6 +182,10 @@ done
 
 LOG_STEP "Stage 7/7: Packaging TWRP flashable ZIP"
 cp -a "${SRC_DIR}/target/${TARGET_CODENAME}/installer/." "${ZIP_STAGE}/"
+if [[ ! -x "${TOOLS_DIR}/updater" ]]; then
+    ABORT "ARM64 AOSP updater binary not found at ${TOOLS_DIR}/updater. Run 'unica build_tools' first."
+fi
+cp -f "${TOOLS_DIR}/updater" "${ZIP_STAGE}/META-INF/com/google/android/update-binary"
 chmod +x "${ZIP_STAGE}/META-INF/com/google/android/update-binary"
 
 ZIP_NAME="${ROM_NAME}_${ROM_VERSION}-${GIT_REV}_${BUILD_DATE}_${TARGET_CODENAME}.zip"

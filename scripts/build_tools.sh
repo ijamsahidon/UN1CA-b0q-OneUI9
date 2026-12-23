@@ -104,6 +104,31 @@ if [[ ! -x "${TOOLS_DIR}/imgkit_scuti" ]]; then
     LOG_OK "Installed imgkit_scuti v${IMGKIT_VER}"
 fi
 
+# 3d. Official ARM64 AOSP deprecated-ota updater binary (from salvogiangri/UN1CA)
+if [[ ! -x "${TOOLS_DIR}/updater" ]]; then
+    LOG_INFO "Fetching ARM64 AOSP updater binary..."
+    curl -fsSL "https://raw.githubusercontent.com/salvogiangri/UN1CA/sixteen/prebuilts/bootable/deprecated-ota/updater" \
+        -o "${TOOLS_DIR}/updater"
+    chmod +x "${TOOLS_DIR}/updater"
+    LOG_OK "Installed ARM64 AOSP updater"
+fi
+
+# 3e. AOSP bootimg & AVB tools (pure Python 3: unpack_bootimg, mkbootimg, avbtool)
+if [[ ! -x "${TOOLS_DIR}/unpack_bootimg" || ! -x "${TOOLS_DIR}/mkbootimg" || ! -x "${TOOLS_DIR}/avbtool" ]]; then
+    LOG_INFO "Fetching unpack_bootimg, mkbootimg, and avbtool..."
+    mkdir -p "${TOOLS_DIR}/gki"
+    curl -fsSL "https://raw.githubusercontent.com/LineageOS/android_system_tools_mkbootimg/lineage-22.2/unpack_bootimg.py" \
+        -o "${TOOLS_DIR}/unpack_bootimg"
+    curl -fsSL "https://raw.githubusercontent.com/LineageOS/android_system_tools_mkbootimg/lineage-22.2/mkbootimg.py" \
+        -o "${TOOLS_DIR}/mkbootimg"
+    curl -fsSL "https://raw.githubusercontent.com/LineageOS/android_system_tools_mkbootimg/lineage-22.2/gki/generate_gki_certificate.py" \
+        -o "${TOOLS_DIR}/gki/generate_gki_certificate.py"
+    curl -fsSL "https://raw.githubusercontent.com/LineageOS/android_external_avb/lineage-22.2/avbtool.py" \
+        -o "${TOOLS_DIR}/avbtool"
+    chmod +x "${TOOLS_DIR}/unpack_bootimg" "${TOOLS_DIR}/mkbootimg" "${TOOLS_DIR}/avbtool"
+    LOG_OK "Installed unpack_bootimg, mkbootimg, and avbtool"
+fi
+
 # 4. erofs-utils (mkfs.erofs / fsck.erofs / extract.erofs)
 if ! command -v mkfs.erofs >/dev/null 2>&1; then
     ABORT "mkfs.erofs not found. Run 'unica install_deps' to install erofs-utils."
@@ -114,7 +139,7 @@ else
     LOG_OK "Verified erofs-utils ($(command -v mkfs.erofs))"
 fi
 
-# 5. Generate local test signing keys for ROM ZIP signing (signapk / openssl)
+# 5. Generate local test signing keys for ROM ZIP & AVB hash footer signing
 KEY_DIR="${OUT_DIR}/tools/keys"
 mkdir -p "${KEY_DIR}"
 if [[ ! -f "${KEY_DIR}/testkey.pk8" ]]; then
@@ -125,6 +150,11 @@ if [[ ! -f "${KEY_DIR}/testkey.pk8" ]]; then
     openssl pkcs8 -topk8 -outform DER -in "${KEY_DIR}/testkey.pem" \
         -out "${KEY_DIR}/testkey.pk8" -nocrypt 2>/dev/null
     LOG_OK "Generated signing keys"
+fi
+if [[ ! -f "${KEY_DIR}/avb_testkey_rsa4096.pem" ]]; then
+    LOG_INFO "Generating AVB RSA-4096 signing key in ${KEY_DIR}..."
+    openssl genrsa -out "${KEY_DIR}/avb_testkey_rsa4096.pem" 4096 2>/dev/null
+    LOG_OK "Generated AVB RSA-4096 key"
 fi
 
 LOG_OK "All required host tools are ready in ${TOOLS_DIR}."

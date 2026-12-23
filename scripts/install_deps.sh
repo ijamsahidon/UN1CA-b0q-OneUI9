@@ -51,6 +51,7 @@ sudo apt-get install -y \
     libxml2-utils \
     xxd \
     patch \
+    cpio \
     shellcheck
 
 echo "==> Installing Python firmware helper (samloader)..."

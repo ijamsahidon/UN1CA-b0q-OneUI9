@@ -1,2 +1,67 @@
-# Dummy updater-script — installation logic is driven by the shell update-binary.
-#UN1CA-b0q-OneUI9
+getprop("ro.boot.em.model") == "SM-S908E" || getprop("ro.boot.em.model") == "SM-S9080" || getprop("ro.boot.em.model") == "SM-S908N" || getprop("ro.product.device") == "b0q" || getprop("ro.product.device") == "b0qxx" || getprop("ro.product.device") == "b0qzhx" || getprop("ro.product.device") == "b0qksx" || abort("E3004: This package is for \"b0q\" devices (SM-S908E/SM-S9080/SM-S908N); this is a \"" + getprop("ro.product.device") + "\" (" + getprop("ro.boot.em.model") + ").");
+
+ui_print(" ");
+ui_print("****************************************");
+ui_print("UN1CA One UI 9.0 (Android 17) for Galaxy S22 Ultra (b0q)");
+ui_print("Source: Galaxy S26 Ultra (SM-S948B) S948BXXS7BZL3");
+ui_print("Target: Galaxy S22 Ultra (SM-S908E) S908EXXSCGZA2 (Bit C)");
+ui_print("****************************************");
+
+# --- Start patching dynamic partitions ---
+
+# Update dynamic partition metadata
+ui_print("Updating dynamic partition metadata...");
+assert(update_dynamic_partitions(package_extract_file("dynamic_partitions_op_list"), package_extract_file("unsparse_super_empty.img")));
+
+# Patch partition system
+ui_print("Patching system image unconditionally...");
+show_progress(0.400000, 0);
+block_image_update(map_partition("system"), package_extract_file("system.transfer.list"), "system.new.dat.br", "system.patch.dat") ||
+  abort("E1001: Failed to update system image.");
+
+# Patch partition system_ext
+ui_print("Patching system_ext image unconditionally...");
+show_progress(0.100000, 0);
+block_image_update(map_partition("system_ext"), package_extract_file("system_ext.transfer.list"), "system_ext.new.dat.br", "system_ext.patch.dat") ||
+  abort("E2001: Failed to update system_ext image.");
+
+# Patch partition product
+ui_print("Patching product image unconditionally...");
+show_progress(0.100000, 0);
+block_image_update(map_partition("product"), package_extract_file("product.transfer.list"), "product.new.dat.br", "product.patch.dat") ||
+  abort("E2001: Failed to update product image.");
+
+# Patch partition vendor
+ui_print("Patching vendor image unconditionally...");
+show_progress(0.100000, 0);
+block_image_update(map_partition("vendor"), package_extract_file("vendor.transfer.list"), "vendor.new.dat.br", "vendor.patch.dat") ||
+  abort("E2001: Failed to update vendor image.");
+
+# Patch partition odm
+ui_print("Patching odm image unconditionally...");
+show_progress(0.050000, 0);
+block_image_update(map_partition("odm"), package_extract_file("odm.transfer.list"), "odm.new.dat.br", "odm.patch.dat") ||
+  abort("E2001: Failed to update odm image.");
+
+# Patch partition vendor_dlkm
+ui_print("Patching vendor_dlkm image unconditionally...");
+show_progress(0.050000, 0);
+block_image_update(map_partition("vendor_dlkm"), package_extract_file("vendor_dlkm.transfer.list"), "vendor_dlkm.new.dat.br", "vendor_dlkm.patch.dat") ||
+  abort("E2001: Failed to update vendor_dlkm image.");
+
+# --- End patching dynamic partitions ---
+
+ui_print("Full Patching dtbo.img...");
+package_extract_file("dtbo.img", "/dev/block/bootdevice/by-name/dtbo");
+ui_print("Full Patching vendor_boot.img...");
+package_extract_file("vendor_boot.img", "/dev/block/bootdevice/by-name/vendor_boot");
+ui_print("Installing boot image...");
+package_extract_file("boot.img", "/dev/block/bootdevice/by-name/boot");
+
+show_progress(0.100000, 10);
+set_progress(1.000000);
+ui_print("****************************************");
+ui_print("UN1CA One UI 9.0 installation complete!");
+ui_print("If clean flashing, Format Data in TWRP before reboot.");
+ui_print("****************************************");
+ui_print(" ");
