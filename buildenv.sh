@@ -76,8 +76,10 @@ _generate_config() {
 }
 
 _generate_config
+set -a
 # shellcheck disable=SC1091
 source "${OUT_DIR}/config.sh"
+set +a
 
 export PATH="${TOOLS_DIR}:${PATH}"
 

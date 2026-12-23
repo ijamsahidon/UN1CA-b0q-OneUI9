@@ -14,6 +14,8 @@ set -euo pipefail
 # shellcheck disable=SC1091
 source "${SRC_DIR}/scripts/utils/common_utils.sh"
 REQUIRE_ENV
+# shellcheck disable=SC1091
+source "${OUT_DIR}/config.sh"
 
 _DOWNLOAD_OR_VERIFY() {
     local role="$1"

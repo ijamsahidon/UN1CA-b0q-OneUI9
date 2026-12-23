@@ -27,6 +27,8 @@ source "${SRC_DIR}/scripts/utils/build_utils.sh"
 source "${SRC_DIR}/scripts/utils/smali_utils.sh"
 
 REQUIRE_ENV
+# shellcheck disable=SC1091
+source "${OUT_DIR}/config.sh"
 
 START_TS="$(date +%s)"
 SOURCE_TAG="$(FW_TAG "${SOURCE_FIRMWARE}")"

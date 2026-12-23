@@ -11,6 +11,8 @@ source "${SRC_DIR}/scripts/utils/common_utils.sh"
 # shellcheck disable=SC1091
 source "${SRC_DIR}/scripts/utils/build_utils.sh"
 REQUIRE_ENV
+# shellcheck disable=SC1091
+source "${OUT_DIR}/config.sh"
 REQUIRE_CMD tar lz4 simg2img lpunpack
 
 _EXTRACT_IMAGE_FS() {
