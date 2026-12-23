@@ -119,6 +119,7 @@ jobs:
             echo "TARGET_OS_FILE_SYSTEM=\"${{ inputs.filesystem }}\""
             echo "DISABLE_FBE=\"${{ inputs.disable_fbe == true && '1' || '0' }}\""
             echo "CLEAN_ODIN_AFTER_EXTRACT=\"1\""
+            echo "LOW_DISK_MODE=\"1\""
           } > local.env
 
       - name: Configure git identity for tool patching

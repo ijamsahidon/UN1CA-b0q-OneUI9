@@ -126,6 +126,11 @@ else
     GIT_REV="$(git -C "${SRC_DIR}" rev-parse --short=8 HEAD 2>/dev/null || echo "localdev")"
 fi
 
+if [[ "${LOW_DISK_MODE:-0}" == "1" ]]; then
+    LOG_INFO "LOW_DISK_MODE=1: removing extracted SOURCE firmware cache to free disk space..."
+    rm -rf "${FW_DIR:?}/${SOURCE_TAG:?}"
+fi
+
 # Optional developer breakpoint before repacking
 if [[ "${UNICA_BREAKPOINT:-0}" == "1" ]]; then
     LOG_WARN "Breakpoint active: inspect ${WORK_DIR}, then press ENTER to continue repacking..."
@@ -149,12 +154,6 @@ done
 
 GENERATE_DYNAMIC_PARTITIONS_OP_LIST "${IMG_OUT}" "${ZIP_STAGE}/dynamic_partitions_op_list" "${BUILT_PARTS[@]}"
 
-for part in "${BUILT_PARTS[@]}"; do
-    COMPRESS_TO_NEW_DAT_BR "${part}" "${IMG_OUT}/${part}.img" "${ZIP_STAGE}"
-    rm -f "${IMG_OUT}/${part}.img"
-done
-
-# Copy optional CSC partitions (optics/prism) and stock target boot images
 for extra_part in optics prism; do
     if [[ -d "${WORK_DIR}/${extra_part}" ]]; then
         BUILD_PARTITION_IMAGE "${extra_part}" "${ZIP_STAGE}/${extra_part}.img"
@@ -163,6 +162,16 @@ done
 if [[ -d "${FW_DIR}/${TARGET_TAG}/images" ]]; then
     cp -f "${FW_DIR}/${TARGET_TAG}/images/"*.img "${ZIP_STAGE}/" 2>/dev/null || true
 fi
+
+if [[ "${LOW_DISK_MODE:-0}" == "1" ]]; then
+    LOG_INFO "LOW_DISK_MODE=1: removing work_dir and target firmware cache before Brotli compression..."
+    rm -rf "${WORK_DIR}" "${FW_DIR:?}/${TARGET_TAG:?}"
+fi
+
+for part in "${BUILT_PARTS[@]}"; do
+    COMPRESS_TO_NEW_DAT_BR "${part}" "${IMG_OUT}/${part}.img" "${ZIP_STAGE}"
+    rm -f "${IMG_OUT}/${part}.img"
+done
 
 LOG_STEP "Stage 7/7: Packaging TWRP flashable ZIP"
 cp -a "${SRC_DIR}/target/${TARGET_CODENAME}/installer/." "${ZIP_STAGE}/"
