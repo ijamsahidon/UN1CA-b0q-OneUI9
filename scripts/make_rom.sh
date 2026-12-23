@@ -35,11 +35,13 @@ SOURCE_TAG="$(FW_TAG "${SOURCE_FIRMWARE}")"
 TARGET_TAG="$(FW_TAG "${TARGET_FIRMWARE}")"
 export SOURCE_TAG TARGET_TAG
 
-LOG_STEP "Stage 1/7: Firmware verification & download"
-bash "${SRC_DIR}/scripts/download_fw.sh"
+LOG_STEP "Stage 1/7: Downloading & extracting SOURCE (${SOURCE_NAME})"
+bash "${SRC_DIR}/scripts/download_fw.sh" SOURCE
+bash "${SRC_DIR}/scripts/extract_fw.sh" SOURCE
 
-LOG_STEP "Stage 2/7: Extracting firmware partitions"
-bash "${SRC_DIR}/scripts/extract_fw.sh"
+LOG_STEP "Stage 2/7: Downloading & extracting TARGET (${TARGET_NAME})"
+bash "${SRC_DIR}/scripts/download_fw.sh" TARGET
+bash "${SRC_DIR}/scripts/extract_fw.sh" TARGET
 
 LOG_STEP "Stage 3/7: Assembling hybrid One UI 9 / b0q work_dir"
 rm -rf "${WORK_DIR}"
@@ -143,6 +145,7 @@ GENERATE_DYNAMIC_PARTITIONS_OP_LIST "${IMG_OUT}" "${ZIP_STAGE}/dynamic_partition
 
 for part in "${BUILT_PARTS[@]}"; do
     COMPRESS_TO_NEW_DAT_BR "${part}" "${IMG_OUT}/${part}.img" "${ZIP_STAGE}"
+    rm -f "${IMG_OUT}/${part}.img"
 done
 
 # Copy optional CSC partitions (optics/prism) and stock target boot images
@@ -168,6 +171,7 @@ FINAL_ZIP="${OUT_DIR}/${ZIP_NAME}"
     zip -r -0 "${UNSIGNED_ZIP}" . >/dev/null
 )
 
+rm -rf "${ZIP_STAGE}" "${IMG_OUT}"
 mv -f "${UNSIGNED_ZIP}" "${FINAL_ZIP}"
 CALC_SHA256 "${FINAL_ZIP}" > "${FINAL_ZIP}.sha256"
 

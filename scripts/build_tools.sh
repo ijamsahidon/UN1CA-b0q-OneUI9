@@ -69,7 +69,26 @@ if ! command -v lpunpack >/dev/null 2>&1; then
     for bin in lpunpack lpdump lpmake simg2img img2simg; do
         find "${local_at_dir}/build" -type f -name "${bin}" -exec cp -f {} "${TOOLS_DIR}/" \;
     done
+    rm -rf "${local_at_dir}"
     LOG_OK "Built lptools into ${TOOLS_DIR}"
+fi
+
+# 3b. samloader-rs (topjohnwu/samloader-rs — fast parallel FUS downloader, no IMEI required)
+SAMLOADER_RS_VER="${SAMLOADER_RS_VER:-3.0.0}"
+if [[ ! -x "${TOOLS_DIR}/samloader-rs" ]]; then
+    arch_suffix="x86_64"
+    [[ "$(uname -m)" == "aarch64" ]] && arch_suffix="aarch64"
+    LOG_INFO "Fetching samloader-rs v${SAMLOADER_RS_VER} (linux-${arch_suffix})..."
+    dl_tmp="${TMP_DIR}/samloader_rs_dl"
+    rm -rf "${dl_tmp}"
+    mkdir -p "${dl_tmp}"
+    curl -fsSL "https://github.com/topjohnwu/samloader-rs/releases/download/${SAMLOADER_RS_VER}/samloader-v${SAMLOADER_RS_VER}-linux-${arch_suffix}.zip" \
+        -o "${dl_tmp}/samloader.zip"
+    unzip -o "${dl_tmp}/samloader.zip" -d "${dl_tmp}" >/dev/null
+    mv -f "${dl_tmp}/samloader" "${TOOLS_DIR}/samloader-rs"
+    chmod +x "${TOOLS_DIR}/samloader-rs"
+    rm -rf "${dl_tmp}"
+    LOG_OK "Installed samloader-rs v${SAMLOADER_RS_VER}"
 fi
 
 # 4. erofs-utils (mkfs.erofs / fsck.erofs / extract.erofs)

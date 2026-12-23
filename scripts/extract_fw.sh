@@ -38,7 +38,7 @@ _EXTRACT_IMAGE_FS() {
             return 0
         fi
     elif command -v fsck.erofs >/dev/null 2>&1 && [[ "${magic}" == *"EROFS"* || "${magic}" == *"data"* ]]; then
-        if fsck.erofs --extract="${out_root}/${part}" --overwrite "${raw_img}" >/dev/null 2>&1; then
+        if fsck.erofs --extract="${out_root}/${part}" --overwrite --preserve-perms --no-preserve-owner "${raw_img}" >/dev/null 2>&1; then
             return 0
         fi
     fi
@@ -146,9 +146,27 @@ _EXTRACT_ONE_FW() {
     fi
 
     rm -rf "${stage}"
+    if [[ "${CLEAN_ODIN_AFTER_EXTRACT:-0}" == "1" ]]; then
+        LOG_INFO "[${role}] Cleaning raw Odin tarballs in ${odin_path} to free disk space..."
+        rm -rf "${odin_path}"
+    fi
     touch "${fw_out}/.extracted"
     LOG_OK "[${role}] Extraction complete -> ${fw_out}"
 }
 
-_EXTRACT_ONE_FW "SOURCE" "${SOURCE_FIRMWARE}" system system_ext product
-_EXTRACT_ONE_FW "TARGET" "${TARGET_FIRMWARE}" system system_ext product vendor odm vendor_dlkm
+ONLY_ROLE="${1:-ALL}"
+case "${ONLY_ROLE}" in
+    SOURCE)
+        _EXTRACT_ONE_FW "SOURCE" "${SOURCE_FIRMWARE}" system system_ext product
+        ;;
+    TARGET)
+        _EXTRACT_ONE_FW "TARGET" "${TARGET_FIRMWARE}" system system_ext product vendor odm vendor_dlkm
+        ;;
+    ALL)
+        _EXTRACT_ONE_FW "SOURCE" "${SOURCE_FIRMWARE}" system system_ext product
+        _EXTRACT_ONE_FW "TARGET" "${TARGET_FIRMWARE}" system system_ext product vendor odm vendor_dlkm
+        ;;
+    *)
+        ABORT "Invalid role '${ONLY_ROLE}'. Use SOURCE, TARGET, or ALL."
+        ;;
+esac

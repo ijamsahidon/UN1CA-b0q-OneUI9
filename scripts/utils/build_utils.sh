@@ -52,8 +52,29 @@ BUILD_PARTITION_IMAGE() {
             "-T" "1230768000"
             "--mount-point=${mount_point}"
         )
-        [[ -f "${fs_cfg}" ]] && erofs_args+=("--fs-config-file=${fs_cfg}")
-        [[ -f "${fc_cfg}" ]] && erofs_args+=("--file-contexts=${fc_cfg}")
+        if mkfs.erofs --help 2>&1 | grep -q -- "--fs-config-file"; then
+            [[ -f "${fs_cfg}" ]] && erofs_args+=("--fs-config-file=${fs_cfg}")
+        else
+            erofs_args+=("--all-root")
+        fi
+
+        # Build merged SELinux file_contexts from real extracted partition contexts + UN1CA overrides
+        local merged_fc="${WORK_DIR}/configs/merged_file_contexts-${part}"
+        : > "${merged_fc}"
+        for cand_fc in \
+            "${WORK_DIR}/system/system/etc/selinux/plat_file_contexts" \
+            "${WORK_DIR}/system_ext/etc/selinux/system_ext_file_contexts" \
+            "${WORK_DIR}/product/etc/selinux/product_file_contexts" \
+            "${WORK_DIR}/vendor/etc/selinux/vendor_file_contexts" \
+            "${WORK_DIR}/odm/etc/selinux/odm_file_contexts" \
+            "${WORK_DIR}/vendor_dlkm/etc/selinux/vendor_dlkm_file_contexts" \
+            "${fc_cfg}"; do
+            [[ -f "${cand_fc}" ]] && cat "${cand_fc}" >> "${merged_fc}"
+        done
+        if [[ -s "${merged_fc}" ]]; then
+            erofs_args+=("--file-contexts=${merged_fc}")
+        fi
+
         mkfs.erofs "${erofs_args[@]}" "${out_img}" "${src_dir}"
     elif [[ "${fs_type}" == "ext4" ]]; then
         REQUIRE_CMD make_ext4fs
