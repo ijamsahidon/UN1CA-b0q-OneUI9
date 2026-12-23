@@ -46,36 +46,48 @@ BUILD_PARTITION_IMAGE() {
     rm -f "${out_img}"
 
     if [[ "${fs_type}" == "erofs" ]]; then
-        REQUIRE_CMD mkfs.erofs
-        local erofs_args=(
-            "-z" "${EROFS_COMPRESSION:-lz4hc,9}"
-            "-T" "1230768000"
-            "--mount-point=${mount_point}"
-        )
-        if mkfs.erofs --help 2>&1 | grep -q -- "--fs-config-file"; then
-            [[ -f "${fs_cfg}" ]] && erofs_args+=("--fs-config-file=${fs_cfg}")
-        else
-            erofs_args+=("--all-root")
-        fi
-
-        # Build merged SELinux file_contexts from real extracted partition contexts + UN1CA overrides
+        # Build merged SELinux file_contexts from extracted partition contexts + UN1CA overrides
         local merged_fc="${WORK_DIR}/configs/merged_file_contexts-${part}"
         : > "${merged_fc}"
         for cand_fc in \
+            "${fc_cfg}" \
             "${WORK_DIR}/system/system/etc/selinux/plat_file_contexts" \
             "${WORK_DIR}/system_ext/etc/selinux/system_ext_file_contexts" \
             "${WORK_DIR}/product/etc/selinux/product_file_contexts" \
             "${WORK_DIR}/vendor/etc/selinux/vendor_file_contexts" \
             "${WORK_DIR}/odm/etc/selinux/odm_file_contexts" \
-            "${WORK_DIR}/vendor_dlkm/etc/selinux/vendor_dlkm_file_contexts" \
-            "${fc_cfg}"; do
+            "${WORK_DIR}/vendor_dlkm/etc/selinux/vendor_dlkm_file_contexts"; do
             [[ -f "${cand_fc}" ]] && cat "${cand_fc}" >> "${merged_fc}"
         done
-        if [[ -s "${merged_fc}" ]]; then
-            erofs_args+=("--file-contexts=${merged_fc}")
-        fi
 
-        mkfs.erofs "${erofs_args[@]}" "${out_img}" "${src_dir}"
+        if command -v imgkit_scuti >/dev/null 2>&1 && [[ -s "${fs_cfg}" && -s "${merged_fc}" ]]; then
+            local scuti_args=(
+                "pack" "--type" "erofs"
+                "-s" "${src_dir}"
+                "-o" "${out_img}"
+                "-m" "${mount_point}"
+                "--compress" "lz4hc"
+                "--compress-level" "9"
+                "--timestamp" "1230768000"
+                "--fs-config" "${fs_cfg}"
+                "--file-contexts" "${merged_fc}"
+            )
+            imgkit_scuti "${scuti_args[@]}"
+        else
+            REQUIRE_CMD mkfs.erofs
+            local erofs_args=(
+                "-z" "${EROFS_COMPRESSION:-lz4hc,9}"
+                "-T" "1230768000"
+                "--mount-point=${mount_point}"
+            )
+            if mkfs.erofs --help 2>&1 | grep -q -- "--fs-config-file"; then
+                [[ -f "${fs_cfg}" ]] && erofs_args+=("--fs-config-file=${fs_cfg}")
+            else
+                erofs_args+=("--all-root")
+            fi
+            [[ -s "${merged_fc}" ]] && erofs_args+=("--file-contexts=${merged_fc}")
+            mkfs.erofs "${erofs_args[@]}" "${out_img}" "${src_dir}"
+        fi
     elif [[ "${fs_type}" == "ext4" ]]; then
         REQUIRE_CMD make_ext4fs
         local dir_bytes img_bytes

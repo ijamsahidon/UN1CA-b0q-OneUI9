@@ -26,6 +26,7 @@ _DOWNLOAD_OR_VERIFY() {
     local role="$1"
     local spec="$2"
     local expected_pda="${3:-}"
+    local pinned_ver="${4:-}"
 
     local model csc imei
     PARSE_FW_SPEC "${spec}" model csc imei
@@ -58,20 +59,25 @@ _DOWNLOAD_OR_VERIFY() {
         local select_parts="ap,csc"
         [[ "${role}" == "SOURCE" ]] && select_parts="ap"
 
-        LOG_STEP "[${role}] Querying Samsung FUS via samloader-rs for ${model} (${csc})..."
-        local latest_ver
-        latest_ver="$(samloader-rs check-update -m "${model}" -r "${csc}" | head -n 1 | tr -d '\r')"
-        [[ -n "${latest_ver}" ]] || ABORT "[${role}] samloader-rs check-update returned empty version for ${model}/${csc}"
-        LOG_INFO "[${role}] Latest FUS version: ${latest_ver}"
-        if [[ -n "${expected_pda}" && "${latest_ver}" != *"${expected_pda}"* ]]; then
-            LOG_WARN "[${role}] FUS returned ${latest_ver} (expected PDA ${expected_pda}); continuing with latest FUS build."
+        local target_ver="${pinned_ver}"
+        if [[ -z "${target_ver}" ]]; then
+            LOG_STEP "[${role}] Querying Samsung FUS via samloader-rs for ${model} (${csc})..."
+            target_ver="$(samloader-rs check-update -m "${model}" -r "${csc}" | head -n 1 | tr -d '\r')"
+            [[ -n "${target_ver}" ]] || ABORT "[${role}] samloader-rs check-update returned empty version for ${model}/${csc}"
+            LOG_INFO "[${role}] Latest FUS version: ${target_ver}"
+        else
+            LOG_INFO "[${role}] Using pinned FUS version: ${target_ver}"
+        fi
+
+        if [[ -n "${expected_pda}" && "${target_ver}" != *"${expected_pda}"* ]]; then
+            LOG_WARN "[${role}] FUS version ${target_ver} differs from expected PDA ${expected_pda}; continuing."
         fi
 
         LOG_STEP "[${role}] Downloading & decrypting (${select_parts}) to ${dest}..."
         samloader-rs download \
             -m "${model}" \
             -r "${csc}" \
-            -v "${latest_ver}" \
+            -v "${target_ver}" \
             -j "${SAMLOADER_THREADS:-8}" \
             -s "${select_parts}" \
             -d "${dest}"
@@ -100,9 +106,11 @@ _DOWNLOAD_OR_VERIFY() {
     fi
 
     LOG_STEP "[${role}] Querying Samsung FUS via legacy samloader for ${model} (${csc})..."
-    local latest_ver
-    latest_ver="$(samloader -m "${model}" -r "${csc}" -i "${imei}" checkupdate)"
-    LOG_INFO "[${role}] Latest FUS version: ${latest_ver}"
+    local latest_ver="${pinned_ver}"
+    if [[ -z "${latest_ver}" ]]; then
+        latest_ver="$(samloader -m "${model}" -r "${csc}" -i "${imei}" checkupdate)"
+    fi
+    LOG_INFO "[${role}] FUS version: ${latest_ver}"
 
     local enc_dir="${TMP_DIR}/fus_${tag}"
     mkdir -p "${enc_dir}"
@@ -123,14 +131,14 @@ _DOWNLOAD_OR_VERIFY() {
 
 case "${ONLY_ROLE}" in
     SOURCE)
-        _DOWNLOAD_OR_VERIFY "SOURCE" "${SOURCE_FIRMWARE}" "${SOURCE_EXPECTED_PDA:-}"
+        _DOWNLOAD_OR_VERIFY "SOURCE" "${SOURCE_FIRMWARE}" "${SOURCE_EXPECTED_PDA:-}" "${SOURCE_FIRMWARE_VERSION:-}"
         ;;
     TARGET)
-        _DOWNLOAD_OR_VERIFY "TARGET" "${TARGET_FIRMWARE}" "${TARGET_EXPECTED_PDA:-}"
+        _DOWNLOAD_OR_VERIFY "TARGET" "${TARGET_FIRMWARE}" "${TARGET_EXPECTED_PDA:-}" "${TARGET_FIRMWARE_VERSION:-}"
         ;;
     ALL)
-        _DOWNLOAD_OR_VERIFY "SOURCE" "${SOURCE_FIRMWARE}" "${SOURCE_EXPECTED_PDA:-}"
-        _DOWNLOAD_OR_VERIFY "TARGET" "${TARGET_FIRMWARE}" "${TARGET_EXPECTED_PDA:-}"
+        _DOWNLOAD_OR_VERIFY "SOURCE" "${SOURCE_FIRMWARE}" "${SOURCE_EXPECTED_PDA:-}" "${SOURCE_FIRMWARE_VERSION:-}"
+        _DOWNLOAD_OR_VERIFY "TARGET" "${TARGET_FIRMWARE}" "${TARGET_EXPECTED_PDA:-}" "${TARGET_FIRMWARE_VERSION:-}"
         ;;
     *)
         ABORT "Invalid role '${ONLY_ROLE}'. Use SOURCE, TARGET, or ALL."

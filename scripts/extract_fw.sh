@@ -26,6 +26,17 @@ _EXTRACT_IMAGE_FS() {
     magic="$(file -b "${raw_img}" 2>/dev/null || true)"
     LOG_INFO "Extracting ${part}.img (${magic})..."
 
+    if command -v imgkit_scuti >/dev/null 2>&1; then
+        if imgkit_scuti unpack \
+            -i "${raw_img}" \
+            -o "${out_root}/${part}" \
+            --fs-config-path "${cfg_dir}/fs_config-${part}" \
+            --file-contexts-path "${cfg_dir}/file_contexts-${part}" \
+            --clean >/dev/null; then
+            return 0
+        fi
+    fi
+
     if command -v extract.erofs >/dev/null 2>&1 && [[ "${magic}" == *"EROFS"* || "${magic}" == *"data"* ]]; then
         if extract.erofs -x -f -i "${raw_img}" -o "${out_root}" >/dev/null 2>&1; then
             # extract.erofs produces config/fs_config and config/file_contexts when supported
@@ -43,7 +54,13 @@ _EXTRACT_IMAGE_FS() {
         fi
     fi
 
-    # Fallback: mount loop image (ext4 / erofs kernel support)
+    if [[ "${magic}" == *"ext4"* || "${magic}" == *"ext2"* ]] && command -v 7z >/dev/null 2>&1; then
+        if 7z x -y -o"${out_root}/${part}" "${raw_img}" >/dev/null 2>&1; then
+            return 0
+        fi
+    fi
+
+    # Fallback: mount loop image (ext4 / erofs / f2fs kernel support)
     local mnt="${TMP_DIR}/mnt_${part}"
     mkdir -p "${mnt}"
     sudo mount -o ro,loop "${raw_img}" "${mnt}"
@@ -78,26 +95,37 @@ _EXTRACT_ONE_FW() {
     rm -rf "${stage}" "${fw_out}"
     mkdir -p "${stage}" "${fw_out}/configs" "${fw_out}/images"
 
-    LOG_STEP "[${role}] Extracting super.img and boot images from $(basename "${ap_tar}")..."
-    tar -xf "${ap_tar}" -C "${stage}"
+    LOG_STEP "[${role}] Streaming super.img from $(basename "${ap_tar}")..."
+    local tar_entries
+    tar_entries="$(tar -tf "${ap_tar}")"
 
     # Preserve stock boot/vendor_boot/dtbo/vbmeta images for TARGET device
     if [[ "${role}" == "TARGET" ]]; then
         for img_lz4 in boot.img.lz4 vendor_boot.img.lz4 dtbo.img.lz4 init_boot.img.lz4 vbmeta.img.lz4; do
-            if [[ -f "${stage}/${img_lz4}" ]]; then
-                lz4 -d -f --rm "${stage}/${img_lz4}" "${fw_out}/images/${img_lz4%.lz4}" >/dev/null
+            if grep -Fqx "${img_lz4}" <<< "${tar_entries}"; then
+                tar -xOf "${ap_tar}" "${img_lz4}" | lz4 -d -c > "${fw_out}/images/${img_lz4%.lz4}"
             fi
         done
     fi
 
-    # Decompress and unsparse super.img
+    # Stream-decompress super.img directly without writing super.img.lz4 to disk
     local super_raw="${stage}/super.raw.img"
-    if [[ -f "${stage}/super.img.lz4" ]]; then
-        lz4 -d -f --rm "${stage}/super.img.lz4" "${stage}/super.img" >/dev/null
+    if grep -Fqx "super.img.lz4" <<< "${tar_entries}"; then
+        tar -xOf "${ap_tar}" "super.img.lz4" | lz4 -d -c > "${stage}/super.img"
+    elif grep -Fqx "super.img" <<< "${tar_entries}"; then
+        tar -xf "${ap_tar}" -C "${stage}" "super.img"
+    else
+        ABORT "[${role}] Neither super.img.lz4 nor super.img found in $(basename "${ap_tar}")"
     fi
-    [[ -f "${stage}/super.img" ]] || ABORT "[${role}] super.img missing after AP extraction"
+
+    # Release AP tarball space early before simg2img/lpunpack if cleanup is enabled
+    if [[ "${CLEAN_ODIN_AFTER_EXTRACT:-0}" == "1" ]]; then
+        LOG_INFO "[${role}] Releasing $(basename "${ap_tar}") early to preserve disk headroom..."
+        rm -f "${ap_tar}"
+    fi
 
     if file -b "${stage}/super.img" | grep -qi "sparse"; then
+        LOG_INFO "[${role}] Converting sparse super.img -> raw..."
         simg2img "${stage}/super.img" "${super_raw}"
         rm -f "${stage}/super.img"
     else
@@ -108,10 +136,17 @@ _EXTRACT_ONE_FW() {
         DETECT_SUPER_SIZES "${super_raw}"
     fi
 
-    LOG_STEP "[${role}] Unpacking dynamic partitions from super.img..."
+    LOG_STEP "[${role}] Unpacking dynamic partitions (${want_parts[*]}) from super.img..."
     local lp_out="${stage}/lp"
     mkdir -p "${lp_out}"
-    lpunpack "${super_raw}" "${lp_out}"
+    local lp_args=()
+    for part in "${want_parts[@]}"; do
+        lp_args+=("-p" "${part}")
+    done
+    # Try selective unpack first; fall back to full unpack if partition names use _a suffix
+    if ! lpunpack "${lp_args[@]}" "${super_raw}" "${lp_out}" 2>/dev/null; then
+        lpunpack "${super_raw}" "${lp_out}"
+    fi
     rm -f "${super_raw}"
 
     for part in "${want_parts[@]}"; do

@@ -91,6 +91,18 @@ if [[ ! -x "${TOOLS_DIR}/samloader-rs" ]]; then
     LOG_OK "Installed samloader-rs v${SAMLOADER_RS_VER}"
 fi
 
+# 3c. imgkit_scuti (userspace compressed RO F2FS / EROFS / EXT4 unpacker & packer with fs_config/file_contexts)
+IMGKIT_VER="${IMGKIT_VER:-1.2.7}"
+if [[ ! -x "${TOOLS_DIR}/imgkit_scuti" ]]; then
+    scuti_arch="x64"
+    [[ "$(uname -m)" == "aarch64" ]] && scuti_arch="arm64"
+    LOG_INFO "Fetching imgkit_scuti v${IMGKIT_VER} (linux-${scuti_arch})..."
+    curl -fsSL "https://github.com/Kindness-Kismet/ImgKit-Scuti/releases/download/v${IMGKIT_VER}/imgkit_scuti-linux-${scuti_arch}" \
+        -o "${TOOLS_DIR}/imgkit_scuti"
+    chmod +x "${TOOLS_DIR}/imgkit_scuti"
+    LOG_OK "Installed imgkit_scuti v${IMGKIT_VER}"
+fi
+
 # 4. erofs-utils (mkfs.erofs / fsck.erofs / extract.erofs)
 if ! command -v mkfs.erofs >/dev/null 2>&1; then
     ABORT "mkfs.erofs not found. Run 'unica install_deps' to install erofs-utils."

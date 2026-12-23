@@ -12,7 +12,7 @@ ROM_MAINTAINER="Community"
 # Latest Stable Android 17 / One UI 9.0 (Dec 2026 Security Patch: S948BXXS7BZL3)
 # Format: MODEL/CSC[/IMEI]  (Leave IMEI blank when providing Odin tarballs offline in out/odin/SM-S948B_EUX/)
 SOURCE_NAME="Galaxy S26 Ultra (One UI 9.0)"
-SOURCE_CODENAME="pa3q"
+SOURCE_CODENAME="m3q"
 SOURCE_FIRMWARE="SM-S948B/EUX"
 SOURCE_EXPECTED_PDA="S948BXXS7BZL3"
 SOURCE_EXTRA_FIRMWARES=()
