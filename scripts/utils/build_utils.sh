@@ -60,21 +60,7 @@ BUILD_PARTITION_IMAGE() {
             [[ -f "${cand_fc}" ]] && cat "${cand_fc}" >> "${merged_fc}"
         done
 
-        if command -v imgkit_scuti >/dev/null 2>&1 && [[ -s "${fs_cfg}" && -s "${merged_fc}" ]]; then
-            local scuti_args=(
-                "pack" "--type" "erofs"
-                "-s" "${src_dir}"
-                "-o" "${out_img}"
-                "-m" "${mount_point}"
-                "--compress" "lz4hc"
-                "--compress-level" "9"
-                "--timestamp" "1230768000"
-                "--fs-config" "${fs_cfg}"
-                "--file-contexts" "${merged_fc}"
-            )
-            imgkit_scuti "${scuti_args[@]}"
-        else
-            REQUIRE_CMD mkfs.erofs
+        if command -v mkfs.erofs >/dev/null 2>&1; then
             local erofs_args=(
                 "-z" "${EROFS_COMPRESSION:-lz4hc,9}"
                 "-T" "1230768000"
@@ -87,6 +73,20 @@ BUILD_PARTITION_IMAGE() {
             fi
             [[ -s "${merged_fc}" ]] && erofs_args+=("--file-contexts=${merged_fc}")
             mkfs.erofs "${erofs_args[@]}" "${out_img}" "${src_dir}"
+        elif command -v imgkit_scuti >/dev/null 2>&1; then
+            local scuti_args=(
+                "pack" "--type" "erofs"
+                "-s" "${src_dir}"
+                "-o" "${out_img}"
+                "-m" "${mount_point}"
+                "--compress" "lz4"
+                "--timestamp" "1230768000"
+            )
+            [[ -s "${fs_cfg}" ]] && scuti_args+=("--fs-config" "${fs_cfg}")
+            [[ -s "${merged_fc}" ]] && scuti_args+=("--file-contexts" "${merged_fc}")
+            imgkit_scuti "${scuti_args[@]}"
+        else
+            ABORT "Neither mkfs.erofs nor imgkit_scuti found."
         fi
     elif [[ "${fs_type}" == "ext4" ]]; then
         REQUIRE_CMD make_ext4fs

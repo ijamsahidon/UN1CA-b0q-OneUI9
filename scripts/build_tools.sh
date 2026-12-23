@@ -34,6 +34,7 @@ if [[ ! -x "${TOOLS_DIR}/img2sdat" ]]; then
     LOG_INFO "Cloning img2sdat..."
     rm -rf "${TOOLS_SRC}/img2sdat"
     git clone --depth=1 https://github.com/xpirt/img2sdat.git "${TOOLS_SRC}/img2sdat"
+    sed -i 's/^import imp$/import importlib as imp/' "${TOOLS_SRC}/img2sdat/common.py"
     cat > "${TOOLS_DIR}/img2sdat" <<EOF
 #!/usr/bin/env bash
 exec python3 "${TOOLS_SRC}/img2sdat/img2sdat.py" "\$@"

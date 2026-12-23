@@ -35,6 +35,7 @@ SOURCE_TAG="$(FW_TAG "${SOURCE_FIRMWARE}")"
 TARGET_TAG="$(FW_TAG "${TARGET_FIRMWARE}")"
 export SOURCE_TAG TARGET_TAG
 
+if [[ "${SKIP_PREPARE:-0}" != "1" ]]; then
 LOG_STEP "Stage 1/7: Downloading & extracting SOURCE (${SOURCE_NAME})"
 bash "${SRC_DIR}/scripts/download_fw.sh" SOURCE
 bash "${SRC_DIR}/scripts/extract_fw.sh" SOURCE
@@ -119,6 +120,11 @@ SET_PROP "system" "ro.unica.version" "${ROM_VERSION}-${GIT_REV}"
 SET_PROP "system" "ro.unica.codename" "${ROM_CODENAME}"
 SET_PROP "system" "ro.unica.target" "${TARGET_CODENAME}"
 SET_PROP "system" "ro.unica.base" "SM-S948B-OneUI9"
+else
+    LOG_WARN "SKIP_PREPARE=1: reusing existing patched ${WORK_DIR}"
+    BUILD_DATE="$(date +%Y%m%d)"
+    GIT_REV="$(git -C "${SRC_DIR}" rev-parse --short=8 HEAD 2>/dev/null || echo "localdev")"
+fi
 
 # Optional developer breakpoint before repacking
 if [[ "${UNICA_BREAKPOINT:-0}" == "1" ]]; then
