@@ -57,6 +57,10 @@ if ! command -v lpunpack >/dev/null 2>&1; then
         fi
     fi
     rm -rf "${local_at_dir}/build"
+    GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-UN1CA Builder}" \
+    GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-builder@unica.local}" \
+    GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME:-UN1CA Builder}" \
+    GIT_COMMITTER_EMAIL="${GIT_COMMITTER_EMAIL:-builder@unica.local}" \
     cmake -S "${local_at_dir}" -B "${local_at_dir}/build" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DANDROID_TOOLS_USE_BUNDLED_FMT=ON \

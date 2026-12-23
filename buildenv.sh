@@ -81,7 +81,7 @@ set -a
 source "${OUT_DIR}/config.sh"
 set +a
 
-export PATH="${TOOLS_DIR}:${PATH}"
+export PATH="${TOOLS_DIR}:${HOME}/.local/bin:${PATH}"
 
 unica() {
     local cmd="${1:-help}"

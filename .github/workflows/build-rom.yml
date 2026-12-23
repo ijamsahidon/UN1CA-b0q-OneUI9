@@ -120,6 +120,20 @@ jobs:
             echo "DISABLE_FBE=\"${{ inputs.disable_fbe == true && '1' || '0' }}\""
           } > local.env
 
+      - name: Configure git identity for tool patching
+        run: |
+          git config --global user.name "UN1CA Builder"
+          git config --global user.email "builder@unica.local"
+
+      - name: Restore cached host tools
+        uses: actions/cache@v4
+        with:
+          path: |
+            out/tools/bin
+            out/tools/keys
+            out/tools/src/img2sdat
+          key: unica-tools-${{ runner.os }}-${{ hashFiles('scripts/build_tools.sh') }}
+
       - name: Build host tools (lptools, erofs-utils, apktool, img2sdat)
         run: |
           bash -c 'source buildenv.sh "${{ inputs.target_codename }}" && unica build_tools'
@@ -128,17 +142,24 @@ jobs:
         run: |
           bash -c 'source buildenv.sh "${{ inputs.target_codename }}" && unica make_rom'
 
-      - name: Print build summary
+      - name: Print build summary & prepare release files (split if >1.9 GiB)
         id: summary
         run: |
           ZIP_FILE="$(find out -maxdepth 1 -type f -name 'UN1CA_*.zip' | head -n 1)"
           SHA_FILE="${ZIP_FILE}.sha256"
-          echo "zip_file=${ZIP_FILE}" >> "$GITHUB_OUTPUT"
-          echo "sha_file=${SHA_FILE}" >> "$GITHUB_OUTPUT"
-          ls -lh "${ZIP_FILE}" "${SHA_FILE}"
+          mkdir -p out/release
+          cp -f "${SHA_FILE}" out/release/
+          SIZE_BYTES="$(stat -c%s "${ZIP_FILE}")"
+          if [ "${SIZE_BYTES}" -gt 2040109465 ]; then
+            echo "ZIP exceeds GitHub 2 GiB release asset limit (${SIZE_BYTES} bytes); splitting into 1900M parts..."
+            split -b 1900M -d "${ZIP_FILE}" "out/release/$(basename "${ZIP_FILE}").part"
+          else
+            cp -f "${ZIP_FILE}" out/release/
+          fi
+          ls -lh out/release/
           cat "${SHA_FILE}"
 
-      - name: Upload SHA-256 & build logs as artifact
+      - name: Upload SHA-256 & build config as artifact
         uses: actions/upload-artifact@v4
         with:
           name: UN1CA-b0q-OneUI9-checksum
@@ -146,14 +167,18 @@ jobs:
             out/UN1CA_*.zip.sha256
             out/config.sh
 
-      - name: Publish draft GitHub Release (split parts if >2GB)
+      - name: Publish draft GitHub Release
         if: inputs.publish_release == true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v5.0.0-b0q-${{ github.run_number }}
           name: UN1CA One UI 9 (S26U Port) for Galaxy S22 Ultra (b0q) — Build #${{ github.run_number }}
+          body: |
+            Built automatically via GitHub Actions.
+            If the ROM ZIP was split into `.part00`, `.part01`, ... files, reassemble before flashing:
+            - **Linux/macOS**: `cat UN1CA_*.zip.part* > UN1CA_b0q.zip`
+            - **Windows (CMD)**: `copy /b UN1CA_*.zip.part* UN1CA_b0q.zip`
+            Verify integrity against the `.sha256` file before flashing in TWRP.
           draft: true
           prerelease: true
-          files: |
-            out/UN1CA_*.zip
-            out/UN1CA_*.zip.sha256
+          files: out/release/*
