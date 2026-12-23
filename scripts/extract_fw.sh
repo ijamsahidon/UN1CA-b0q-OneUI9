@@ -35,6 +35,10 @@ _EXTRACT_IMAGE_FS() {
             fi
             return 0
         fi
+    elif command -v fsck.erofs >/dev/null 2>&1 && [[ "${magic}" == *"EROFS"* || "${magic}" == *"data"* ]]; then
+        if fsck.erofs --extract="${out_root}/${part}" --overwrite "${raw_img}" >/dev/null 2>&1; then
+            return 0
+        fi
     fi
 
     # Fallback: mount loop image (ext4 / erofs kernel support)

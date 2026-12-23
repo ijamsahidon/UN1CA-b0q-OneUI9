@@ -64,8 +64,9 @@ PARSE_FW_SPEC() {
 
 FW_TAG() {
     local spec="$1"
-    local m c i
-    PARSE_FW_SPEC "${spec}" m c i
+    # shellcheck disable=SC2034
+    local m c _unused
+    PARSE_FW_SPEC "${spec}" m c _unused
     echo "${m}_${c}"
 }
 

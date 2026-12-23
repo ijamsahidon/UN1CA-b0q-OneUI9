@@ -33,6 +33,10 @@ sudo apt-get install -y \
     libssl-dev \
     libprotobuf-dev \
     protobuf-compiler \
+    libfmt-dev \
+    libgtest-dev \
+    libpcre2-dev \
+    libselinux1-dev \
     libzstd-dev \
     liblzma-dev \
     libfuse3-dev \

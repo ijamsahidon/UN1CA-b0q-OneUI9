@@ -45,30 +45,37 @@ fi
 # 3. android-tools (lpunpack / lpdump / lpmake / simg2img / img2simg)
 if ! command -v lpunpack >/dev/null 2>&1; then
     LOG_INFO "Building android-tools (lptools: lpunpack, lpdump, lpmake)..."
-    rm -rf "${TOOLS_SRC}/android-tools"
-    git clone --depth=1 --recurse-submodules https://github.com/nmeum/android-tools.git "${TOOLS_SRC}/android-tools"
-    cmake -S "${TOOLS_SRC}/android-tools" -B "${TOOLS_SRC}/android-tools/build" -G Ninja \
-        -DCMAKE_BUILD_TYPE=Release
-    ninja -C "${TOOLS_SRC}/android-tools/build" lpunpack lpdump lpmake simg2img img2simg
+    local_at_dir="${TOOLS_SRC}/android-tools"
+    patch_flag="ON"
+    if [[ ! -d "${local_at_dir}/.git" ]]; then
+        rm -rf "${local_at_dir}"
+        git clone --depth=1 --recurse-submodules https://github.com/nmeum/android-tools.git "${local_at_dir}"
+    else
+        # Check if vendor patches were already applied in a previous run
+        if git -C "${local_at_dir}/vendor/adb" log -n 1 --pretty=%s 2>/dev/null | grep -qi "libbase\|fmt::format\|mDNS"; then
+            patch_flag="OFF"
+        fi
+    fi
+    rm -rf "${local_at_dir}/build"
+    cmake -S "${local_at_dir}" -B "${local_at_dir}/build" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DANDROID_TOOLS_USE_BUNDLED_FMT=ON \
+        -DANDROID_TOOLS_PATCH_VENDOR="${patch_flag}"
+    ninja -C "${local_at_dir}/build" lpunpack lpdump lpmake simg2img img2simg
     for bin in lpunpack lpdump lpmake simg2img img2simg; do
-        find "${TOOLS_SRC}/android-tools/build" -type f -name "${bin}" -exec cp -f {} "${TOOLS_DIR}/" \;
+        find "${local_at_dir}/build" -type f -name "${bin}" -exec cp -f {} "${TOOLS_DIR}/" \;
     done
     LOG_OK "Built lptools into ${TOOLS_DIR}"
 fi
 
-# 4. erofs-utils (mkfs.erofs / extract.erofs)
-if ! command -v mkfs.erofs >/dev/null 2>&1 || ! command -v extract.erofs >/dev/null 2>&1; then
-    LOG_INFO "Checking erofs-utils..."
-    if ! command -v extract.erofs >/dev/null 2>&1; then
-        rm -rf "${TOOLS_SRC}/erofs-utils"
-        git clone --depth=1 https://github.com/sekaiacg/erofs-utils.git "${TOOLS_SRC}/erofs-utils"
-        cmake -S "${TOOLS_SRC}/erofs-utils" -B "${TOOLS_SRC}/erofs-utils/build" -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release -DENABLE_FULL_LTO=OFF
-        ninja -C "${TOOLS_SRC}/erofs-utils/build" mkfs.erofs extract.erofs
-        find "${TOOLS_SRC}/erofs-utils/build" -type f \( -name "mkfs.erofs" -o -name "extract.erofs" \) \
-            -exec cp -f {} "${TOOLS_DIR}/" \;
-        LOG_OK "Built erofs-utils into ${TOOLS_DIR}"
-    fi
+# 4. erofs-utils (mkfs.erofs / fsck.erofs / extract.erofs)
+if ! command -v mkfs.erofs >/dev/null 2>&1; then
+    ABORT "mkfs.erofs not found. Run 'unica install_deps' to install erofs-utils."
+fi
+if ! command -v extract.erofs >/dev/null 2>&1 && ! command -v fsck.erofs >/dev/null 2>&1; then
+    LOG_WARN "Neither extract.erofs nor fsck.erofs found; extract_fw.sh will use loop mount fallback."
+else
+    LOG_OK "Verified erofs-utils ($(command -v mkfs.erofs))"
 fi
 
 # 5. Generate local test signing keys for ROM ZIP signing (signapk / openssl)

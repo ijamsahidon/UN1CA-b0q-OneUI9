@@ -47,7 +47,8 @@ RECOMPILE_APK() {
     root="$(_RESOLVE_PART_ROOT "${part}")"
     local target="${root}/${rel_path}"
     local out_sub="${SMALI_WORK_DIR}/${part}/${rel_path}"
-    local built_tmp="${out_sub}/dist/$(basename "${rel_path}")"
+    local built_tmp
+    built_tmp="${out_sub}/dist/$(basename "${rel_path}")"
 
     [[ -d "${out_sub}" ]] || ABORT "RECOMPILE_APK: decoded directory ${out_sub} not found"
     REQUIRE_CMD apktool
