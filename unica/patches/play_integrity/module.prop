@@ -1,0 +1,6 @@
+id=play_integrity
+name=Play Integrity Fix & Key Attestation Spoofing
+author=UN1CA-b0q-OneUI9
+version=1.0
+enabled=1
+description=Integrates UN1CA Play Integrity Fix (PIF) configuration, certified device spoofing properties, and TrickyStore key attestation readiness.

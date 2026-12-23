@@ -1,0 +1,6 @@
+id=qti_hal_compat
+name=Qualcomm SM8450 (Snapdragon 8 Gen 1) HAL Compatibility
+author=UN1CA-b0q-OneUI9
+version=1.0
+enabled=1
+description=Bridges S26 Ultra One UI 9 system services with SM8450 QTI RIL/IMS, Adreno 730 GPU, Audio, and SensorHub HALs on Linux 5.10 GKI.

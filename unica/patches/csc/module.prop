@@ -1,0 +1,6 @@
+id=csc
+name=Multi-CSC OXM Feature Enhancements
+author=UN1CA-b0q-OneUI9
+version=1.0
+enabled=1
+description=Enables native Call Recording, real-time network speed meter, 5GHz hotspot, and camera shutter sound toggle across decoded OXM CSC configs (XME, XSP, INS, TGY, EUX, etc.).

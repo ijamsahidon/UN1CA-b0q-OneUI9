@@ -1,0 +1,6 @@
+id=knoxpatch
+name=DeKnox & KnoxPatch Framework Integration
+author=UN1CA-b0q-OneUI9
+version=1.0
+enabled=1
+description=Disables VaultKeeper, PROCA, WSM, and KnoxGuard while patching system properties and services for Samsung Health, Secure Folder, and Smart View on unlocked bootloaders.

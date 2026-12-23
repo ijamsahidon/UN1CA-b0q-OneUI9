@@ -1,0 +1,6 @@
+id=miscs
+name=UN1CA UX, Bluetooth, Blur & System Tweaks
+author=UN1CA-b0q-OneUI9
+version=1.0
+enabled=1
+description=Applies Bluetooth pairing persistence fix, Live Blur, High-End One UI 9 animations, Vulkan renderer option, Secure Screenshot toggle, APK downgrade allowance, and unlimited Google Photos backup spoof.

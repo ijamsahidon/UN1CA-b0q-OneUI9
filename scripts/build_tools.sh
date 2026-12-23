@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+#
+# Build or fetch host binaries required by UN1CA-b0q-OneUI9 into out/tools/bin
+#
+
+set -euo pipefail
+
+# shellcheck disable=SC1091
+source "${SRC_DIR}/scripts/utils/common_utils.sh"
+REQUIRE_ENV
+
+TOOLS_SRC="${OUT_DIR}/tools/src"
+mkdir -p "${TOOLS_DIR}" "${TOOLS_SRC}"
+
+LOG_STEP "Checking / fetching host tools into ${TOOLS_DIR}..."
+
+# 1. Apktool (v2.11.1+ for Android 17 / API 37 DEX/resources)
+APKTOOL_VER="${APKTOOL_VER:-2.11.1}"
+if [[ ! -x "${TOOLS_DIR}/apktool" ]]; then
+    LOG_INFO "Fetching apktool ${APKTOOL_VER}..."
+    curl -fsSL "https://github.com/iBotPeaches/Apktool/releases/download/v${APKTOOL_VER}/apktool_${APKTOOL_VER}.jar" \
+        -o "${TOOLS_DIR}/apktool.jar"
+    cat > "${TOOLS_DIR}/apktool" <<'EOF'
+#!/usr/bin/env bash
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec java -Xmx3g -jar "${DIR}/apktool.jar" "$@"
+EOF
+    chmod +x "${TOOLS_DIR}/apktool"
+    LOG_OK "Installed apktool ${APKTOOL_VER}"
+fi
+
+# 2. img2sdat (Python sparse image -> block transfer list for TWRP)
+if [[ ! -x "${TOOLS_DIR}/img2sdat" ]]; then
+    LOG_INFO "Cloning img2sdat..."
+    rm -rf "${TOOLS_SRC}/img2sdat"
+    git clone --depth=1 https://github.com/xpirt/img2sdat.git "${TOOLS_SRC}/img2sdat"
+    cat > "${TOOLS_DIR}/img2sdat" <<EOF
+#!/usr/bin/env bash
+exec python3 "${TOOLS_SRC}/img2sdat/img2sdat.py" "\$@"
+EOF
+    chmod +x "${TOOLS_DIR}/img2sdat"
+    LOG_OK "Installed img2sdat"
+fi
+
+# 3. android-tools (lpunpack / lpdump / lpmake / simg2img / img2simg)
+if ! command -v lpunpack >/dev/null 2>&1; then
+    LOG_INFO "Building android-tools (lptools: lpunpack, lpdump, lpmake)..."
+    rm -rf "${TOOLS_SRC}/android-tools"
+    git clone --depth=1 --recurse-submodules https://github.com/nmeum/android-tools.git "${TOOLS_SRC}/android-tools"
+    cmake -S "${TOOLS_SRC}/android-tools" -B "${TOOLS_SRC}/android-tools/build" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release
+    ninja -C "${TOOLS_SRC}/android-tools/build" lpunpack lpdump lpmake simg2img img2simg
+    for bin in lpunpack lpdump lpmake simg2img img2simg; do
+        find "${TOOLS_SRC}/android-tools/build" -type f -name "${bin}" -exec cp -f {} "${TOOLS_DIR}/" \;
+    done
+    LOG_OK "Built lptools into ${TOOLS_DIR}"
+fi
+
+# 4. erofs-utils (mkfs.erofs / extract.erofs)
+if ! command -v mkfs.erofs >/dev/null 2>&1 || ! command -v extract.erofs >/dev/null 2>&1; then
+    LOG_INFO "Checking erofs-utils..."
+    if ! command -v extract.erofs >/dev/null 2>&1; then
+        rm -rf "${TOOLS_SRC}/erofs-utils"
+        git clone --depth=1 https://github.com/sekaiacg/erofs-utils.git "${TOOLS_SRC}/erofs-utils"
+        cmake -S "${TOOLS_SRC}/erofs-utils" -B "${TOOLS_SRC}/erofs-utils/build" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DENABLE_FULL_LTO=OFF
+        ninja -C "${TOOLS_SRC}/erofs-utils/build" mkfs.erofs extract.erofs
+        find "${TOOLS_SRC}/erofs-utils/build" -type f \( -name "mkfs.erofs" -o -name "extract.erofs" \) \
+            -exec cp -f {} "${TOOLS_DIR}/" \;
+        LOG_OK "Built erofs-utils into ${TOOLS_DIR}"
+    fi
+fi
+
+# 5. Generate local test signing keys for ROM ZIP signing (signapk / openssl)
+KEY_DIR="${OUT_DIR}/tools/keys"
+mkdir -p "${KEY_DIR}"
+if [[ ! -f "${KEY_DIR}/testkey.pk8" ]]; then
+    LOG_INFO "Generating local signing certificate in ${KEY_DIR}..."
+    openssl genrsa -out "${KEY_DIR}/testkey.pem" 2048 2>/dev/null
+    openssl req -new -x509 -key "${KEY_DIR}/testkey.pem" -out "${KEY_DIR}/testkey.x509.pem" \
+        -days 10000 -subj "/CN=UN1CA-b0q-OneUI9/O=Community/C=MY" 2>/dev/null
+    openssl pkcs8 -topk8 -outform DER -in "${KEY_DIR}/testkey.pem" \
+        -out "${KEY_DIR}/testkey.pk8" -nocrypt 2>/dev/null
+    LOG_OK "Generated signing keys"
+fi
+
+LOG_OK "All required host tools are ready in ${TOOLS_DIR}."

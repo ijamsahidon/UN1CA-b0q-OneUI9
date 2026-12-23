@@ -1,0 +1,6 @@
+id=b0q_fingerprint
+name=Galaxy S22 Ultra (b0q) Ultrasonic FOD Biometric Shim
+author=UN1CA-b0q-OneUI9
+version=1.0
+enabled=1
+description=Aligns Qualcomm 3D Sonic Gen 2 ultrasonic fingerprint sensor coordinates, vibration feedback, and biometric permissions for b0q.

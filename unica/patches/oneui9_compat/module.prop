@@ -1,0 +1,6 @@
+id=oneui9_compat
+name=One UI 9 (Android 17) to b0q Vendor Compatibility Bridge
+author=UN1CA-b0q-OneUI9
+version=1.0
+enabled=1
+description=Bridges Android 17 (API 37) system/product/system_ext from Galaxy S26 Ultra with Galaxy S22 Ultra Android 16/12 vendor (API 36 / First API 31, VNDK 31, VINTF, SEPolicy).

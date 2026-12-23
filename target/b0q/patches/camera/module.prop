@@ -1,0 +1,6 @@
+id=b0q_camera
+name=Galaxy S22 Ultra (b0q) Camera HAL & Tuning Bridge
+author=UN1CA-b0q-OneUI9
+version=1.0
+enabled=1
+description=Restores S22 Ultra 108MP HM3 + 12MP UW + 3x + 10x Periscope camera-feature.xml, ISP libs, and portrait/night tuning while keeping One UI 9 Camera UX active.

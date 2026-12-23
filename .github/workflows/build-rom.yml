@@ -1,0 +1,159 @@
+name: Build UN1CA One UI 9 ROM (b0q)
+
+on:
+  push:
+    branches: [main, seventeen-s26u]
+  pull_request:
+    branches: [main, seventeen-s26u]
+  workflow_dispatch:
+    inputs:
+      target_codename:
+        description: "Target device codename"
+        required: true
+        default: "b0q"
+        type: choice
+        options:
+          - b0q
+      target_model_csc:
+        description: "Target stock firmware (MODEL/CSC, e.g. SM-S908E/XME, SM-S9080/TGY, SM-S908N/KOO)"
+        required: true
+        default: "SM-S908E/XME"
+        type: string
+      source_model_csc:
+        description: "Source S26 Ultra One UI 9 firmware (MODEL/CSC)"
+        required: true
+        default: "SM-S948B/EUX"
+        type: string
+      filesystem:
+        description: "Output partition filesystem"
+        required: true
+        default: "erofs"
+        type: choice
+        options:
+          - erofs
+          - ext4
+      disable_fbe:
+        description: "Patch vendor fstab to boot decrypted (for TWRP storage access)"
+        required: false
+        default: false
+        type: boolean
+      publish_release:
+        description: "Upload built ROM ZIP to a draft GitHub Release"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  lint:
+    name: Validate Scripts & Configs
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install shellcheck
+        run: sudo apt-get update -y && sudo apt-get install -y shellcheck
+
+      - name: Run Bash syntax checks (bash -n)
+        run: |
+          find . -type f \( -name "*.sh" -o -name "update-binary" \) -not -path "./out/*" -print0 | \
+            while IFS= read -r -d '' f; do
+              echo "Syntax checking: $f"
+              bash -n "$f"
+            done
+
+      - name: Run ShellCheck
+        run: |
+          shellcheck -x -S warning \
+            buildenv.sh \
+            scripts/*.sh \
+            scripts/utils/*.sh \
+            target/b0q/sff.sh \
+            target/b0q/debloat.sh \
+            unica/patches/*/customize.sh \
+            unica/mods/*/customize.sh \
+            platform/sm8450/patches/*/customize.sh \
+            target/b0q/patches/*/customize.sh
+
+      - name: Verify buildenv config resolution
+        run: |
+          bash -c 'source buildenv.sh b0q && unica config | head -n 40'
+
+  build-rom:
+    name: Build One UI 9 ROM (${{ inputs.target_codename || 'b0q' }})
+    needs: lint
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions:
+      contents: write
+    steps:
+      - name: Maximize disk space on GitHub runner (~65GB+ needed for S26U + S22U firmware)
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          sudo docker system prune -af || true
+          df -h
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install UN1CA build dependencies
+        run: bash scripts/install_deps.sh
+
+      - name: Configure firmware specs & local overrides
+        env:
+          SOURCE_IMEI: ${{ secrets.SOURCE_S948B_IMEI }}
+          TARGET_IMEI: ${{ secrets.TARGET_S908E_IMEI }}
+        run: |
+          {
+            if [ -n "${SOURCE_IMEI}" ]; then
+              echo "SOURCE_FIRMWARE=\"${{ inputs.source_model_csc }}/${SOURCE_IMEI}\""
+            else
+              echo "SOURCE_FIRMWARE=\"${{ inputs.source_model_csc }}\""
+            fi
+            if [ -n "${TARGET_IMEI}" ]; then
+              echo "TARGET_FIRMWARE=\"${{ inputs.target_model_csc }}/${TARGET_IMEI}\""
+            else
+              echo "TARGET_FIRMWARE=\"${{ inputs.target_model_csc }}\""
+            fi
+            echo "TARGET_OS_FILE_SYSTEM=\"${{ inputs.filesystem }}\""
+            echo "DISABLE_FBE=\"${{ inputs.disable_fbe == true && '1' || '0' }}\""
+          } > local.env
+
+      - name: Build host tools (lptools, erofs-utils, apktool, img2sdat)
+        run: |
+          bash -c 'source buildenv.sh "${{ inputs.target_codename }}" && unica build_tools'
+
+      - name: Build flashable One UI 9 ROM ZIP
+        run: |
+          bash -c 'source buildenv.sh "${{ inputs.target_codename }}" && unica make_rom'
+
+      - name: Print build summary
+        id: summary
+        run: |
+          ZIP_FILE="$(find out -maxdepth 1 -type f -name 'UN1CA_*.zip' | head -n 1)"
+          SHA_FILE="${ZIP_FILE}.sha256"
+          echo "zip_file=${ZIP_FILE}" >> "$GITHUB_OUTPUT"
+          echo "sha_file=${SHA_FILE}" >> "$GITHUB_OUTPUT"
+          ls -lh "${ZIP_FILE}" "${SHA_FILE}"
+          cat "${SHA_FILE}"
+
+      - name: Upload SHA-256 & build logs as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: UN1CA-b0q-OneUI9-checksum
+          path: |
+            out/UN1CA_*.zip.sha256
+            out/config.sh
+
+      - name: Publish draft GitHub Release (split parts if >2GB)
+        if: inputs.publish_release == true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v5.0.0-b0q-${{ github.run_number }}
+          name: UN1CA One UI 9 (S26U Port) for Galaxy S22 Ultra (b0q) — Build #${{ github.run_number }}
+          draft: true
+          prerelease: true
+          files: |
+            out/UN1CA_*.zip
+            out/UN1CA_*.zip.sha256

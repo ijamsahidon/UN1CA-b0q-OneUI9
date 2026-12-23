@@ -1,0 +1,6 @@
+id=b0q_kernel_vendor
+name=Galaxy S22 Ultra (b0q) Vendor, fstab & AVB/Encryption Patch
+author=UN1CA-b0q-OneUI9
+version=1.0
+enabled=1
+description=Patches b0q vendor fstab.qcom to remove AVB/dm-verity traps and optional fileencryption conflicts so TWRP-flashed One UI 9 boots cleanly.

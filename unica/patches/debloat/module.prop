@@ -1,0 +1,6 @@
+id=debloat
+name=Smart Debloat for Super Partition Budget
+author=UN1CA-b0q-OneUI9
+version=1.0
+enabled=1
+description=Removes carrier preloads, Microsoft/Meta stubs, and non-essential bloat so the S26 Ultra One UI 9 OS fits cleanly inside Galaxy S22 Ultra's 11.74 GB super partition.

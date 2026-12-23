@@ -1,0 +1,10 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+UN1CA-b0q-OneUI9 — Custom One UI 9 (Android 17) ROM Build System for Galaxy S22 Ultra (b0q)
+
+This project is licensed under the GNU General Public License v3.0 or later.
+See https://www.gnu.org/licenses/gpl-3.0.txt for the full license text.
+
+Third-party tools built or fetched by this build system (android-tools, erofs-utils,
+apktool, samloader, img2sdat, signapk) retain their respective upstream licenses.
+Samsung firmware binaries remain the property of Samsung Electronics Co., Ltd.
