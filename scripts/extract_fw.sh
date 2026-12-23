@@ -27,14 +27,24 @@ _EXTRACT_IMAGE_FS() {
     LOG_INFO "Extracting ${part}.img (${magic})..."
 
     if command -v imgkit_scuti >/dev/null 2>&1; then
+        local scuti_tmp="${out_root}/.scuti_${part}"
+        rm -rf "${scuti_tmp}" "${out_root:?}/${part:?}"
+        mkdir -p "${scuti_tmp}"
         if imgkit_scuti unpack \
             -i "${raw_img}" \
-            -o "${out_root}/${part}" \
+            -o "${scuti_tmp}" \
             --fs-config-path "${cfg_dir}/fs_config-${part}" \
             --file-contexts-path "${cfg_dir}/file_contexts-${part}" \
             --clean >/dev/null; then
+            if [[ -d "${scuti_tmp}/${part}" ]]; then
+                mv "${scuti_tmp}/${part}" "${out_root}/${part}"
+            else
+                mv "${scuti_tmp}" "${out_root}/${part}"
+            fi
+            rm -rf "${scuti_tmp}" "${out_root}/${part}/config"
             return 0
         fi
+        rm -rf "${scuti_tmp}"
     fi
 
     if command -v extract.erofs >/dev/null 2>&1 && [[ "${magic}" == *"EROFS"* || "${magic}" == *"data"* ]]; then
