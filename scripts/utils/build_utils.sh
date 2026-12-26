@@ -60,6 +60,44 @@ BUILD_PARTITION_IMAGE() {
             [[ -f "${cand_fc}" ]] && cat "${cand_fc}" >> "${merged_fc}"
         done
 
+        # Apply exact file/dir permission modes from fs_config-<part> on disk before mkfs.erofs
+        # (Ubuntu mkfs.erofs 1.7.1 lacks --fs-config-file, and imgkit_scuti unpack writes 0644)
+        if [[ -s "${fs_cfg}" ]]; then
+            python3 - "${part}" "${src_dir}" "${fs_cfg}" <<'PYEOF'
+import os, sys
+
+part, src_dir, fs_cfg = sys.argv[1], sys.argv[2], sys.argv[3]
+applied = 0
+with open(fs_cfg, "r", encoding="utf-8", errors="replace") as fh:
+    for line in fh:
+        parts = line.strip().split()
+        if len(parts) < 4:
+            continue
+        rel, mode_str = parts[0], parts[3]
+        if rel in ("/", "", f"{part}", f"{part}/"):
+            continue
+        # Strip leading "/" or "<part>/" prefix
+        rel_clean = rel.lstrip("/")
+        if rel_clean.startswith(part + "/"):
+            rel_clean = rel_clean[len(part) + 1:]
+        full = os.path.join(src_dir, rel_clean)
+        if not os.path.lexists(full) or os.path.islink(full):
+            continue
+        try:
+            mode = int(mode_str, 8) & 0o7777
+            # Ensure owner read/write (and dir exec) for host packing while preserving +x bits
+            if os.path.isdir(full):
+                mode |= 0o700
+            else:
+                mode |= 0o600
+            os.chmod(full, mode)
+            applied += 1
+        except (ValueError, OSError):
+            pass
+print(f"Applied fs_config modes to {applied} entries in {part}")
+PYEOF
+        fi
+
         if command -v mkfs.erofs >/dev/null 2>&1; then
             local erofs_args=(
                 "-z" "${EROFS_COMPRESSION:-lz4hc,9}"
@@ -317,6 +355,102 @@ PYEOF
     mv -f "${vb_repacked}" "${out_img}"
     rm -rf "${vb_tmp}"
     LOG_OK "Repacked & AVB-signed ${out_img} (${part_size} bytes)"
+}
+
+# Patch Samsung PROCA checks out of boot.img kernel (matching salvogiangri/UN1CA proca patch)
+# Usage: PATCH_BOOT_PROCA <in_boot_img> <out_boot_img>
+PATCH_BOOT_PROCA() {
+    local in_img="$1"
+    local out_img="$2"
+
+    REQUIRE_CMD unpack_bootimg mkbootimg avbtool python3
+    [[ -f "${in_img}" ]] || ABORT "Input boot image not found: ${in_img}"
+
+    local boot_tmp="${TMP_DIR}/boot_proca_patch"
+    rm -rf "${boot_tmp}"
+    mkdir -p "${boot_tmp}/out"
+
+    LOG_STEP "Patching Samsung PROCA in boot.img..."
+    local mkboot_args_str
+    mkboot_args_str="$(unpack_bootimg --boot_img "${in_img}" --out "${boot_tmp}/out" --format mkbootimg)"
+    [[ -f "${boot_tmp}/out/kernel" ]] || ABORT "Failed to extract kernel from ${in_img}"
+
+    local gz_comp=0
+    local magic
+    magic="$(od -An -tx1 -N2 "${boot_tmp}/out/kernel" | tr -d ' \n')"
+    if [[ "${magic}" == "1f8b" ]]; then
+        gz_comp=1
+        gzip -dc "${boot_tmp}/out/kernel" > "${boot_tmp}/kernel.raw"
+    else
+        cp -f "${boot_tmp}/out/kernel" "${boot_tmp}/kernel.raw"
+    fi
+
+    local patched_count
+    patched_count="$(python3 - "${boot_tmp}/kernel.raw" <<'PYEOF'
+import sys
+
+p = sys.argv[1]
+data = bytearray(open(p, "rb").read())
+changed = 0
+
+# Patch PROCA_CONFIG_ADDR at ARM64 Image header offset 40 -> 0xefecefec
+if len(data) >= 44 and data[40:44] not in (b"\x00\x00\x00\x00", b"\xef\xec\xef\xec"):
+    data[40:44] = b"\xef\xec\xef\xec"
+    changed += 1
+
+# Patch "proca_config\0" -> "fuck_u_sammy\0" (same 13-byte length)
+needle = b"proca_config\x00"
+repl = b"fuck_u_sammy\x00"
+start = 0
+while True:
+    idx = data.find(needle, start)
+    if idx == -1:
+        break
+    data[idx:idx+len(needle)] = repl
+    changed += 1
+    start = idx + len(needle)
+
+open(p, "wb").write(data)
+print(changed)
+PYEOF
+)"
+
+    if [[ "${patched_count}" == "0" ]]; then
+        LOG_INFO "boot.img kernel already PROCA-free; copying unchanged."
+        cp -f "${in_img}" "${out_img}"
+        rm -rf "${boot_tmp}"
+        return 0
+    fi
+
+    LOG_INFO "Applied ${patched_count} PROCA kernel patch(es)."
+    if [[ "${gz_comp}" == "1" ]]; then
+        gzip -n -f -9 -c "${boot_tmp}/kernel.raw" > "${boot_tmp}/out/kernel"
+    else
+        mv -f "${boot_tmp}/kernel.raw" "${boot_tmp}/out/kernel"
+    fi
+
+    local boot_repacked="${boot_tmp}/boot.new.img"
+    eval "mkbootimg ${mkboot_args_str} -o \"${boot_repacked}\""
+    printf 'SEANDROIDENFORCE' >> "${boot_repacked}"
+
+    local avb_key="${OUT_DIR}/tools/keys/avb_testkey_rsa4096.pem"
+    if [[ ! -f "${avb_key}" ]]; then
+        mkdir -p "$(dirname "${avb_key}")"
+        openssl genrsa -out "${avb_key}" 4096 2>/dev/null
+    fi
+    local part_size
+    part_size="$(stat -c%s "${in_img}")"
+    avbtool add_hash_footer \
+        --image "${boot_repacked}" \
+        --partition_size "${part_size}" \
+        --partition_name boot \
+        --hash_algorithm sha256 \
+        --algorithm SHA256_RSA4096 \
+        --key "${avb_key}"
+
+    mv -f "${boot_repacked}" "${out_img}"
+    rm -rf "${boot_tmp}"
+    LOG_OK "Repacked & AVB-signed PROCA-patched ${out_img} (${part_size} bytes)"
 }
 
 # Convert raw partition image to sparse transfer list + brotli (.new.dat.br) for TWRP flashing

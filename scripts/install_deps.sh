@@ -52,6 +52,7 @@ sudo apt-get install -y \
     xxd \
     patch \
     cpio \
+    secilc \
     shellcheck
 
 echo "==> Installing Python firmware helper (samloader)..."

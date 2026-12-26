@@ -61,4 +61,34 @@ done
 # Ensure vendor overlay & product identification properties stay aligned with b0q
 SET_PROP "vendor" "ro.vendor.unica.target" "b0q"
 
-LOG_OK "Patched ${FSTAB_COUNT} vendor fstab file(s)."
+# Galaxy S26 Ultra (SM-S948B) is strictly 64-bit only (arm64-v8a: no app_process32,
+# no init.zygote64_32.rc, no 32-bit /system/bin/linker). Align b0q vendor/odm to zygote64.
+LOG_INFO "Aligning b0q vendor/odm ABI & init services to 64-bit-only (zygote64)..."
+SET_PROP "vendor" "ro.zygote" "zygote64"
+SET_PROP "vendor" "ro.vendor.product.cpu.abilist" "arm64-v8a"
+SET_PROP "vendor" "ro.vendor.product.cpu.abilist32" ""
+SET_PROP "vendor" "ro.vendor.product.cpu.abilist64" "arm64-v8a"
+if [[ -f "${WORK_DIR}/odm/etc/build.prop" ]]; then
+    SET_PROP "odm" "ro.odm.product.cpu.abilist" "arm64-v8a"
+    SET_PROP "odm" "ro.odm.product.cpu.abilist32" ""
+    SET_PROP "odm" "ro.odm.product.cpu.abilist64" "arm64-v8a"
+fi
+
+# Prevent boringssl_self_test32_vendor (reboot_on_failure!) from bootlooping without 32-bit linker
+BSSL_RC="${VENDOR_ROOT}/etc/init/boringssl_self_test.rc"
+if [[ -f "${BSSL_RC}" ]]; then
+    sed -i '/boringssl_self_test32_vendor/d' "${BSSL_RC}"
+    LOG_INFO "Disabled 32-bit boringssl_self_test32_vendor in vendor/etc/init/boringssl_self_test.rc"
+fi
+
+# Remove 32-bit-only legacy HIDL vendor init services (audio already has 64-bit override _64.rc)
+for rc32 in \
+    "etc/init/android.hardware.media.omx@1.0-service.rc" \
+    "etc/init/android.hardware.cas@1.2-service-lazy.rc"; do
+    if [[ -f "${VENDOR_ROOT}/${rc32}" ]]; then
+        DELETE_FROM_WORK_DIR "vendor" "${rc32}"
+        LOG_INFO "Disabled 32-bit legacy vendor service: ${rc32}"
+    fi
+done
+
+LOG_OK "Patched ${FSTAB_COUNT} vendor fstab file(s) and aligned b0q vendor for 64-bit-only One UI 9."

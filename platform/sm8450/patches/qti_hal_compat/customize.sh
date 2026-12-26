@@ -19,7 +19,9 @@ SM8450_SYSTEM_EXT_FILES=(
 )
 
 for rel in "${SM8450_SYSTEM_EXT_FILES[@]}"; do
-    ADD_TO_WORK_DIR "${TARGET_TAG}" "system_ext" "${rel}" 0 0 0644 "u:object_r:system_file:s0"
+    if [[ ! -f "${WORK_DIR}/system_ext/${rel}" ]]; then
+        ADD_TO_WORK_DIR "${TARGET_TAG}" "system_ext" "${rel}" 0 0 0644 "u:object_r:system_file:s0"
+    fi
 done
 
 # 2. Adreno 730 SurfaceFlinger / GPU & standby power optimizations

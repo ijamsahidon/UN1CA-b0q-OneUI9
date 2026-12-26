@@ -155,13 +155,16 @@ done
 GENERATE_DYNAMIC_PARTITIONS_OP_LIST "${IMG_OUT}" "${ZIP_STAGE}/dynamic_partitions_op_list" "${BUILT_PARTS[@]}"
 BUILD_SUPER_EMPTY "${ZIP_STAGE}/unsparse_super_empty.img" "${BUILT_PARTS[@]}"
 
-# Copy kernel images (NEVER flash stock vbmeta.img, and keep stock ext4 optics/prism intact on b0q)
+# Copy/patch kernel images (NEVER flash stock vbmeta.img, and keep stock ext4 optics/prism intact on b0q)
 if [[ -d "${FW_DIR}/${TARGET_TAG}/images" ]]; then
-    for kimg in boot.img dtbo.img; do
-        if [[ -f "${FW_DIR}/${TARGET_TAG}/images/${kimg}" ]]; then
-            cp -f "${FW_DIR}/${TARGET_TAG}/images/${kimg}" "${ZIP_STAGE}/${kimg}"
-        fi
-    done
+    if [[ -f "${FW_DIR}/${TARGET_TAG}/images/dtbo.img" ]]; then
+        cp -f "${FW_DIR}/${TARGET_TAG}/images/dtbo.img" "${ZIP_STAGE}/dtbo.img"
+    fi
+    if [[ -f "${FW_DIR}/${TARGET_TAG}/images/boot.img" ]]; then
+        PATCH_BOOT_PROCA \
+            "${FW_DIR}/${TARGET_TAG}/images/boot.img" \
+            "${ZIP_STAGE}/boot.img"
+    fi
     if [[ -f "${FW_DIR}/${TARGET_TAG}/images/vendor_boot.img" ]]; then
         PATCH_VENDOR_BOOT_FSTAB \
             "${FW_DIR}/${TARGET_TAG}/images/vendor_boot.img" \
